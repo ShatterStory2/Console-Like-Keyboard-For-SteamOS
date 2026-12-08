@@ -1,0 +1,108 @@
+# Console Like Keyboard For SteamOS
+
+**Awesome Keyboard**: a console-style on-screen keyboard you drive with the controller, with word suggestions, for the ASUS ROG Xbox Ally X running SteamOS.
+
+Download: green **Code** button → **Download ZIP**, or `git clone` this repo.
+
+```
+WHAT IT DOES
+A full on-screen keyboard you drive with the controller, with a bar of word
+suggestions that learns the words you use. Works in Desktop Mode and in Game
+Mode (on top of games and in Steam's own search and text boxes).
+
+INSTALL
+1. Switch to Desktop Mode.
+2. Unzip this folder, for example into your Downloads.
+3. Open Konsole in the folder and run:   bash install.sh
+   It asks for your password once. If you never set one, run  passwd  first.
+4. Restart the Ally.
+To uninstall:   bash install.sh --remove
+
+OPENING IT
+- Tap Armoury Crate: open or close Awesome Keyboard (anywhere, any game).
+- Hold the Xbox button and press X: open or close Awesome Keyboard
+  (anywhere, any game).
+- Hold Armoury Crate: Steam's own keyboard instead. Holding it while Awesome
+  Keyboard is open closes it and brings up Steam's keyboard (both modes).
+- Opening Awesome Keyboard while Steam's keyboard is up closes Steam's.
+- A on a text box opens it by itself in Desktop Mode, in Steam's text boxes
+  in Game Mode, in Konsole/Kate/KWrite, and in games that ask Steam for a
+  keyboard (for example Elder Scrolls Online's chat). In those games Steam's
+  big "Please enter text" box is hidden and what you type shows at the top
+  of the keyboard instead.
+- Games that never ask Steam for a keyboard: select the text box, then tap
+  Armoury Crate.
+- Wherever A opens the keyboard (a selected text box in Desktop Mode, or
+  Konsole/Kate/KWrite in Game Mode), that A press opens the keyboard and does
+  nothing else: Steam would otherwise also send Enter to the app. Use RT on
+  the keyboard for Enter there.
+
+LAYOUT
+Console-style: 1-0 and @ on top, then qwertyuiop#, asdfghjkl'/, zxcvbnm-_?!
+Comma and full stop are on the @#: page (or double tap Y). Two rows of grey
+keys sit at the bottom of every page; the small label in each key's corner
+is the controller button that does the same thing.
+Pages: ABC (letters) -> @#: (symbols) -> à (accents; these only type in
+Steam's text boxes), plus Ctrl... (special keys) and ••• (options).
+
+CONTROLS (while it is open)
+D-pad / left stick   move between keys
+A                    press key (hold to repeat it)
+B or View            close (on Ctrl... / ••• / more suggestions: back to letters)
+X                    backspace (hold to keep deleting)
+Y                    space (double tap after a word = ". ")
+LT                   tap: one capital -> caps lock -> off. Hold: capitals
+                     while held
+RT                   Send / Enter (in Steam's and games' text boxes it also
+                     sends and closes the keyboard)
+LB                   move the text cursor left
+RB                   jump to the leftmost word suggestion. A picks it and takes
+                     you back to the keys; D-pad for the others, RB or B to
+                     go back without picking. With no suggestions: cursor right
+L3 (press left stick)   Ctrl... page: Esc, Tab, Ins, Del, Home, End, PgUp,
+                     PgDn, F1-F12, arrows, Ctrl, Alt, Super
+R3 (press right stick)  next page: ABC -> @#: -> à
+Menu                 ••• options: Select all, Copy, Cut, Paste, Undo, Home,
+                     End, Del, Esc, Tab
+↵ key                new line without sending (Shift+Enter)
+▾ (end of the suggestion bar)  up to 16 suggestions
+Right stick          move the keyboard around the screen
+While it is open the game does not receive your button presses.
+
+WORD SUGGESTIONS
+- The bar stays empty until you start typing, then suggests words and learns
+  the ones you use.
+- It remembers the messages you send (with RT/Enter), like a console. Start
+  typing one again and its next word shows in green on the left: RB, then A,
+  word after word.
+- Apostrophes come for free: type "youll" or "dont" and you'll / don't are
+  suggested.
+
+SHORTCUTS (Ctrl+T and so on)
+Press L3, press A on Ctrl (it lights up), press B to go back to the letters,
+then press A on T. Hold LT while pressing the letter to add Shift
+(Ctrl+Shift+T). Tap Ctrl again to cancel it. Copy and paste are quicker from
+the ••• page (Menu).
+
+KNOWN ISSUES
+- In games that ask Steam for a keyboard, moving the keyboard with the right
+  stick is choppy. It opens at the bottom of the screen, so you rarely need to.
+- If a Steam update stops the "Please enter text" box from being hidden,
+  hold Armoury Crate to use Steam's keyboard instead.
+
+WHAT THE INSTALLER CHANGES
+- ~/padkeys                      the program
+- ~/.local/share/padkeys         word list (downloaded from the FrequencyWords
+                                 project on GitHub) and the words it learns
+- /var/lib/padkeys + /etc/sudoers.d/zzzzzzzzzzzz-padkeys
+                                 a root-owned helper that reads the controller,
+                                 and a rule letting only that helper run as root
+                                 without a password
+- ~/.steam/steam/.cef-enable-remote-debugging
+                                 lets Awesome Keyboard replace Steam's keyboard in Game Mode
+                                 (Decky Loader turns on the same thing)
+- Desktop autostart entry and a Game Mode user service
+
+Only tested on one ROG Xbox Ally X. Other handhelds have different
+controller hardware and will not work without changes.
+```
