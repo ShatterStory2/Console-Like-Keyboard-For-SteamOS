@@ -1,2 +1,9 @@
 __pycache__/
 *.pyc
+# personal keyboard data: never publish
+learned.json
+learned.json.tmp
+state.json
+words.txt
+*.log
+pid*
