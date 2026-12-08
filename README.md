@@ -42,6 +42,8 @@ Then restart. Your learned words stay in `~/.local/share/padkeys`. Delete that f
 - **`sudo: a password is required` or the password is refused:** set one with `passwd`, then run `bash install.sh` again.
 - **It warns that this is not an Ally X:** the controller buttons will most likely not work on other handhelds.
 - **Nothing happens when you tap Armoury Crate:** restart the Ally once more. In Desktop Mode, the log is at `~/.local/share/padkeys/desktop.log`.
+- **Moving the keyboard is choppy in a game:** give the game a frame limit (Quick Access > Performance, Framerate Limit 80 or lower, "Disable Frame Limit" off). See Known issues below.
+- **The keyboard doesn't show up in a game:** turn Steam's Performance Overlay off; it takes the keyboard's place on screen.
 - **SteamOS updates:** they leave your home folder alone, but if the keyboard stops opening after an update, run `bash install.sh` again.
 
 ## Full guide
@@ -127,8 +129,14 @@ then press A on T. Hold LT while pressing the letter to add Shift
 the ••• page (Menu).
 
 KNOWN ISSUES
-- In games that ask Steam for a keyboard, moving the keyboard with the right
-  stick is choppy. It opens at the bottom of the screen, so you rarely need to.
+- Moving the keyboard with the right stick is choppy over a game that runs
+  with no frame limit: the game takes the whole GPU and the keyboard only gets
+  a few frames a second. Fix: in Quick Access > Performance, turn off
+  "Disable Frame Limit" and set a Framerate Limit. On the Ally X, 80 or lower
+  kept it smooth in Elder Scrolls Online; 85 and up was choppy again.
+- Steam's Performance Overlay (the FPS counter) hides the keyboard: Game Mode
+  shows only one overlay of this kind at a time. Set Performance Overlay
+  Level to Off (0) to see the keyboard again.
 - If a Steam update stops the "Please enter text" box from being hidden,
   hold Armoury Crate to use Steam's keyboard instead.
 
