@@ -2,21 +2,55 @@
 
 **Awesome Keyboard**: a console-style on-screen keyboard you drive with the controller, with word suggestions, for the ASUS ROG Xbox Ally X running SteamOS.
 
-Download: green **Code** button → **Download ZIP**, or `git clone` this repo.
+## Install
+
+**You need:** an ASUS ROG Xbox Ally X running SteamOS, an internet connection (the installer downloads a word list), and a password for your user. If you have never set one, open Konsole and run `passwd` first.
+
+1. **Switch to Desktop Mode.** Press the Steam button, go to **Power**, then **Switch to Desktop**.
+2. **Download it.** Open this page in a browser, click the green **Code** button, then **Download ZIP**.
+3. **Unzip it.** Open your **Downloads** folder in Dolphin (the file manager), right-click `Console-Like-Keyboard-For-SteamOS-main.zip` and choose **Extract → Extract archive here**.
+4. **Open a terminal in that folder.** Open the new `Console-Like-Keyboard-For-SteamOS-main` folder, right-click an empty spot and choose **Open Terminal Here** (or press **Shift+F4**).
+5. **Run the installer:**
+   ```bash
+   bash install.sh
+   ```
+   It asks for your password once, so it can install the small helper that reads the controller. It finishes with `DONE`.
+6. **Restart the Ally.** Awesome Keyboard then starts by itself in both Desktop Mode and Game Mode.
+7. **Try it:** tap the **Armoury Crate** button to open or close the keyboard.
+
+Prefer git? This does the same thing as steps 2 to 5:
+```bash
+git clone https://github.com/ShatterStory2/Console-Like-Keyboard-For-SteamOS.git
+cd Console-Like-Keyboard-For-SteamOS
+bash install.sh
+```
+
+### Update
+
+Download the newest ZIP (or `git pull`), then run `bash install.sh` again from the new folder and restart. The words it has learned are kept.
+
+### Uninstall
+
+From the same folder, run:
+```bash
+bash install.sh --remove
+```
+Then restart. Your learned words stay in `~/.local/share/padkeys`. Delete that folder too if you don't want to keep them.
+
+### If something goes wrong
+
+- **`sudo: a password is required` or the password is refused:** set one with `passwd`, then run `bash install.sh` again.
+- **It warns that this is not an Ally X:** the controller buttons will most likely not work on other handhelds.
+- **Nothing happens when you tap Armoury Crate:** restart the Ally once more. In Desktop Mode, the log is at `~/.local/share/padkeys/desktop.log`.
+- **SteamOS updates:** they leave your home folder alone, but if the keyboard stops opening after an update, run `bash install.sh` again.
+
+## Full guide
 
 ```
 WHAT IT DOES
 A full on-screen keyboard you drive with the controller, with a bar of word
 suggestions that learns the words you use. Works in Desktop Mode and in Game
 Mode (on top of games and in Steam's own search and text boxes).
-
-INSTALL
-1. Switch to Desktop Mode.
-2. Unzip this folder, for example into your Downloads.
-3. Open Konsole in the folder and run:   bash install.sh
-   It asks for your password once. If you never set one, run  passwd  first.
-4. Restart the Ally.
-To uninstall:   bash install.sh --remove
 
 OPENING IT
 - Tap Armoury Crate: open or close Awesome Keyboard (anywhere, any game).
