@@ -51,6 +51,13 @@ LEARN_FILE = os.path.join(DATA, "learned.json")
 STATE_FILE = os.path.join(DATA, "state.json")
 # Game Mode (gamescope) draws the keyboard as an overlay on top of games
 GAMESCOPE = "--gamescope" in sys.argv
+
+# the files Steam's keyboard plays (Desktop Mode plays them directly)
+_STEAM_SOUNDS = os.path.expanduser("~/.steam/steam/steamui/sounds")
+DESKTOP_SOUNDS = {
+    "Typing": os.path.join(_STEAM_SOUNDS, "deck_ui_typing.wav"),
+    "BasicNav": os.path.join(_STEAM_SOUNDS, "deck_ui_navigation.wav"),
+}
 PID_FILE = os.path.join(DATA, "pid-gamescope" if GAMESCOPE else "pid")
 
 DEADZONE = 0.18
@@ -447,6 +454,8 @@ class Keyboard:
         self.pred = Predictor()
         self.typer = self.uinput_typer = Typer()
         self.steam = None
+        self.sound_procs = []
+        self.desktop_sound = None
         self.last_hold = 0.0     # last Armoury Crate hold (= wants Steam's keyboard)
         self.ui_busy_at = 0.0    # last time a Steam menu was seen over the app
         self.a_pressed_at_busy = False
@@ -800,7 +809,38 @@ class Keyboard:
         a = w.get_allocation()
         return a.x + a.width / 2
 
+    def _sound(self, name):
+        """Steam's keyboard sounds: through Steam itself in Game Mode, and
+        Steam's same sound files played directly in Desktop Mode."""
+        if self.steam and self.steam.connected:
+            self.steam.sound(name)
+            return
+        if GAMESCOPE:
+            return
+        path = DESKTOP_SOUNDS.get(name)
+        if not path or not os.path.exists(path):
+            return
+        if self.desktop_sound is None:
+            try:
+                from steamhook import DesktopSound
+                self.desktop_sound = DesktopSound()
+            except Exception:
+                self.desktop_sound = False
+        if self.desktop_sound and self.desktop_sound.play(os.path.basename(path)):
+            return
+        # Steam not reachable: play the file directly
+        self.sound_procs = [p for p in self.sound_procs if p.poll() is None]
+        if len(self.sound_procs) > 6:      # holding a key: don't pile up
+            return
+        try:
+            self.sound_procs.append(subprocess.Popen(
+                ["pw-play", path], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        except OSError:
+            pass
+
     def _navigate(self, dx, dy):
+        self._sound("BasicNav")
         r, c = self.sel
         if dx:
             row = self._row(r)
@@ -828,6 +868,7 @@ class Keyboard:
     def _activate_action(self, action):
         if action == "noop":
             return
+        self._sound("Typing")
         if action.startswith("c:"):
             self._type_char(action[2:])
         elif action.startswith("sug:"):
@@ -1394,9 +1435,11 @@ class Keyboard:
             else:
                 self.hide()
         elif name == "X":
+            self._sound("Typing")
             self._backspace()
             self.bksp_next = time.monotonic() + BKSP_DELAY
         elif name == "Y":
+            self._sound("Typing")
             now = time.monotonic()
             if self.y_space_at and now - self.y_space_at < Y_DOUBLE:
                 # double tap: turn "word " into "word. "
@@ -1470,6 +1513,7 @@ class Keyboard:
             self.a_next = now + A_RATE
 
         if "X" in self.buttons and now >= self.bksp_next:
+            self._sound("Typing")
             self._backspace()
             self.bksp_next = now + BKSP_RATE
 
@@ -1504,6 +1548,7 @@ class Keyboard:
                 self.shift = False   # held for capitals: done
                 self._render()
             else:
+                self._sound("Typing")
                 self._toggle_shift()     # tap: like a console's L2
 
         # navigation: d-pad wins over left stick

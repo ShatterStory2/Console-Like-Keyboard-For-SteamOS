@@ -9,6 +9,7 @@ few seconds.
 import os
 import socket
 import sys
+import time
 
 from gi.repository import GLib
 
@@ -292,6 +293,83 @@ UI_IDLE_JS = """(() => {
   return true;
 })()"""
 
+# Steam's own UI sound player (the one its keyboard uses), found once in its
+# webpack modules and kept on window. Steam only makes these sounds in Game
+# Mode's interface and follows its own sound settings.
+SOUND_JS = """(() => {
+  let s = window.__pkSound;
+  if (s === undefined) {
+    s = null;
+    try {
+      let req;
+      window.webpackChunksteamui.push([[Symbol()], {}, r => { req = r; }]);
+      for (const id in req.m) {
+        let m; try { m = req(id); } catch (e) { continue; }
+        if (!m) continue;
+        for (const k in m) {
+          try {
+            if (m[k] && typeof m[k].PlayNavSound === "function" && m.PN && "Typing" in m.PN) {
+              s = {player: m[k], names: m.PN}; break;
+            }
+          } catch (e) {}
+        }
+        if (s) break;
+      }
+    } catch (e) {}
+    window.__pkSound = s;
+  }
+  if (s && %s in s.names) s.player.PlayNavSound(s.names[%s], true);
+  return !!s;
+})()"""
+
+# Desktop Mode: Steam's interface stays quiet there, so its sound files are
+# played straight through Steam's own audio player (same path, no delay).
+DESKTOP_SOUND_JS = """(() => {
+  const a = window.g_FriendsUIApp?.AudioPlaybackManager;
+  if (!a || typeof a.PlayAudioURL !== "function") return false;
+  a.PlayAudioURL(%s);
+  return true;
+})()"""
+
+
+class DesktopSound:
+    """Plays Steam's UI sound files through the Steam client (Desktop Mode).
+    play() returns False when Steam can't be reached, so the caller can
+    fall back to playing the file itself."""
+
+    def __init__(self):
+        self.cdp = None
+        self.retry_at = 0.0
+        self.last = 0.0
+
+    def play(self, filename):
+        now = time.monotonic()
+        if now - self.last < 0.05:      # Steam's own rule: one sound per 50 ms
+            return True
+        if self.cdp is None:
+            if now < self.retry_at:
+                return False
+            try:
+                url = find_page()
+                self.cdp = CDP(url, timeout=0.5) if url else None
+            except Exception:
+                self.cdp = None
+            if self.cdp is None:
+                self.retry_at = now + 10
+                return False
+        try:
+            ok = self.cdp.eval(DESKTOP_SOUND_JS % _js_str("/sounds/" + filename))
+            self.cdp.events.clear()
+        except Exception:
+            self.cdp.close()
+            self.cdp = None
+            self.retry_at = now + 2
+            return False
+        if ok:
+            self.last = now
+        return bool(ok)
+
+
 # Awesome Keyboard names -> the key names Steam's keyboard uses
 STEAM_KEYS = {"\b": "Backspace", "\n": "Enter", "LEFT": "ArrowLeft", "RIGHT": "ArrowRight"}
 
@@ -424,6 +502,11 @@ class SteamHook:
         """True when no Steam menu is in front of the running app."""
         r = self._eval(UI_IDLE_JS)
         return True if r is None else bool(r)
+
+    def sound(self, name):
+        """Play one of Steam's UI sounds ("Typing", "BasicNav", ...)."""
+        n = _js_str(name)
+        self._eval(SOUND_JS % (n, n))
 
     def key(self, k):
         """Type into whatever Steam's keyboard would type into."""
