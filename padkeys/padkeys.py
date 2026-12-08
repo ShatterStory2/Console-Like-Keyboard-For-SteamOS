@@ -122,6 +122,8 @@ class Predictor:
                      "ll", "ve", "re", "nt"):
             self.base_score.pop(junk, None)
         # (word, word without apostrophes, score)
+        # learned words rank above the most common dictionary word
+        self.floor = max(self.base_score.values(), default=0.0)
         self.base = sorted(((w, bare(w), s) for w, s in self.base_score.items()),
                            key=lambda t: -t[2])
         self.words = {}
@@ -208,9 +210,16 @@ class Predictor:
             return None
         return cand
 
-    def _learned_bonus(self, w):
+    def _learned_score(self, w):
+        """Words you have used rank above every dictionary word you haven't,
+        so a fresh install picks up your words right away. A word that is
+        not in the dictionary and was typed only once (maybe a typo) ranks
+        just above the dictionary, below your other words."""
         n = self.words.get(w, 0)
-        return 4 + 3 * math.log1p(n) if n else 0
+        base = self.base_score.get(w)
+        if base is None and n < 2:
+            return self.floor + 1
+        return self.floor + 3 + 3 * math.log1p(n) + 0.3 * (base or 0)
 
     def suggest(self, prefix, prev, n=4):
         p = prefix.lower()
@@ -229,7 +238,7 @@ class Predictor:
                 scores[w] = s
         for w in self.words:
             if bare(w).startswith(bp) and w != p:
-                scores[w] = self.base_score.get(w, 0) + self._learned_bonus(w)
+                scores[w] = self._learned_score(w)
         if prev:
             for w, c in self.bigrams.get(prev, {}).items():
                 if w in scores:
