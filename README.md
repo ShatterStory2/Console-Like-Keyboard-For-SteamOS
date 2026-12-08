@@ -106,6 +106,12 @@ While it is open the game does not receive your button presses.
 WORD SUGGESTIONS
 - The bar stays empty until you start typing, then suggests words and learns
   the ones you use.
+- Words you have typed before come first, ahead of dictionary words, so
+  your own words (names, slang, game terms) show up right away. A word that
+  is not in the dictionary and was typed only once (maybe a typo) still
+  shows, but after your other words.
+- Your learned words stay on your device, in ~/.local/share/padkeys. Every
+  new install starts with an empty list.
 - It remembers the messages you send (with RT/Enter), like a console. Start
   typing one again and its next word shows in green on the left: RB, then A,
   word after word.
