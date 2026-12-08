@@ -51,6 +51,8 @@ WHAT IT DOES
 A full on-screen keyboard you drive with the controller, with a bar of word
 suggestions that learns the words you use. Works in Desktop Mode and in Game
 Mode (on top of games and in Steam's own search and text boxes).
+Key presses and moves make the same sounds as Steam's keyboard, in both
+modes. In Game Mode they follow Steam's interface sound setting.
 
 OPENING IT
 - Tap Armoury Crate: open or close Awesome Keyboard (anywhere, any game).
