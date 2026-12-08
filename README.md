@@ -7,9 +7,9 @@
 **You need:** an ASUS ROG Xbox Ally X running SteamOS, an internet connection (the installer downloads a word list), and a password for your user. If you have never set one, open Konsole and run `passwd` first.
 
 1. **Switch to Desktop Mode.** Press the Steam button, go to **Power**, then **Switch to Desktop**.
-2. **Download it.** Open this page in a browser, click the green **Code** button, then **Download ZIP**.
-3. **Unzip it.** Open your **Downloads** folder in Dolphin (the file manager), right-click `Console-Like-Keyboard-For-SteamOS-main.zip` and choose **Extract → Extract archive here**.
-4. **Open a terminal in that folder.** Open the new `Console-Like-Keyboard-For-SteamOS-main` folder, right-click an empty spot and choose **Open Terminal Here** (or press **Shift+F4**).
+2. **Download it.** Go to the [latest release](https://github.com/ShatterStory2/Console-Like-Keyboard-For-SteamOS/releases/latest) and download `Console-Like-Keyboard-For-SteamOS.zip` under **Assets**.
+3. **Unzip it.** Open your **Downloads** folder in Dolphin (the file manager), right-click `Console-Like-Keyboard-For-SteamOS.zip` and choose **Extract → Extract archive here**.
+4. **Open a terminal in that folder.** Open the new `Console-Like-Keyboard-For-SteamOS` folder, right-click an empty spot and choose **Open Terminal Here** (or press **Shift+F4**).
 5. **Run the installer:**
    ```bash
    bash install.sh
@@ -27,7 +27,7 @@ bash install.sh
 
 ### Update
 
-Download the newest ZIP (or `git pull`), then run `bash install.sh` again from the new folder and restart. The words it has learned are kept.
+Download the zip from the [latest release](https://github.com/ShatterStory2/Console-Like-Keyboard-For-SteamOS/releases/latest) (or `git pull`), then run `bash install.sh` again from the new folder and restart. The words it has learned are kept.
 
 ### Uninstall
 
