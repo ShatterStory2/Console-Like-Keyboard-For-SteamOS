@@ -506,6 +506,8 @@ class Keyboard:
         self.lt_long = False
         self.last_lt_tap = 0.0
         self.last_tick = time.monotonic()
+        self.comm_pid = None      # the last focused app's pid, and if it's a text app
+        self.comm_text = False
 
         self._build_window()
         self._start_helper()
@@ -524,7 +526,16 @@ class Keyboard:
                 print("padkeys: keyboard guard unavailable:", e, file=sys.stderr)
         self.noa = False          # Steam is not getting A (text app in front)
         self.noa_paused = False   # Steam's keyboard was asked for over a text app
-        GLib.timeout_add(16, self._tick)
+        self.root_props = None
+        if GAMESCOPE:
+            try:
+                from xprops import RootProps
+                self.root_props = RootProps()
+            except Exception as e:
+                print("padkeys: falling back to xprop:", e, file=sys.stderr)
+        # the 60 Hz tick only runs while it has something to do (keyboard
+        # open, or an A press that may be opening a text box)
+        self.tick_id = None
         GLib.timeout_add(250, self._noa_check)
         GLib.timeout_add_seconds(60, self._autosave)
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self._on_usr1)
@@ -1067,6 +1078,7 @@ class Keyboard:
         if self.visible:
             return
         self.visible = True
+        self._wake_tick()
         if steam_box and self.steam:
             from steamhook import SteamTyper
             self.typer = SteamTyper(self.steam, self.uinput_typer)
@@ -1196,9 +1208,19 @@ class Keyboard:
     def _steam_request_later(self):
         if time.monotonic() - self.last_hold < 1.5:
             self.steam.show_steam_keyboard()
-        elif not self.visible:
-            self.show(steam_box=True)
-            self._avoid_text_box(self.steam_info)
+        elif not self.visible or (GAMESCOPE and self.steam and
+                                  self.typer is self.uinput_typer):
+            if self.visible:
+                # already open from Armoury Crate (typing into the game), and
+                # now the game asks Steam for its text box: type into that box
+                from steamhook import SteamTyper
+                self.typer = SteamTyper(self.steam, self.uinput_typer)
+                self.dialog_hidden = False
+                print("padkeys: game opened Steam's text box while open",
+                      file=sys.stderr, flush=True)
+            else:
+                self.show(steam_box=True)
+                self._avoid_text_box(self.steam_info)
             if GAMESCOPE:
                 # a game asking for text gets a big Steam "Please enter text"
                 # box on a layer above this keyboard; hide it (it may still be
@@ -1221,12 +1243,8 @@ class Keyboard:
     def _game_in_front(self):
         """Game Mode: is a game (not Steam itself) the app in front?"""
         try:
-            out = subprocess.run(
-                ["xprop", "-display", os.environ.get("DISPLAY", ":0"), "-root",
-                 "GAMESCOPE_FOCUSED_APP"], capture_output=True, text=True,
-                timeout=1).stdout
-            appid = int(out.split("=", 1)[1])
-        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            appid = self._root_prop("GAMESCOPE_FOCUSED_APP")[0]
+        except (TypeError, IndexError):
             return False
         print("padkeys: app in front", appid, file=sys.stderr, flush=True)
         return appid not in (0, 769)    # 769 = Steam's own UI
@@ -1259,24 +1277,32 @@ class Keyboard:
     def _text_app_focused(self):
         """Game Mode: is the app in front a text app such as Konsole?"""
         try:
-            out = subprocess.run(
-                ["xprop", "-display", os.environ.get("DISPLAY", ":0"), "-root",
-                 "GAMESCOPE_FOCUSED_WINDOW", "GAMESCOPE_FOCUSABLE_WINDOWS"],
-                capture_output=True, text=True, timeout=1).stdout
-            props = {}
-            for line in out.splitlines():
-                if "=" in line:
-                    k, v = line.split("=", 1)
-                    props[k.split("(")[0].strip()] = [int(x) for x in v.split(",")]
-            focused = props["GAMESCOPE_FOCUSED_WINDOW"][0]
-            wins = props["GAMESCOPE_FOCUSABLE_WINDOWS"]
+            focused = self._root_prop("GAMESCOPE_FOCUSED_WINDOW")[0]
+            wins = self._root_prop("GAMESCOPE_FOCUSABLE_WINDOWS") or []
             for i in range(0, len(wins) - 2, 3):     # (window, appid, pid) triples
                 if wins[i] == focused:
-                    with open("/proc/%d/comm" % wins[i + 2]) as f:
-                        return f.read().strip() in TEXT_APPS
-        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+                    pid = wins[i + 2]
+                    if pid == self.comm_pid:
+                        return self.comm_text
+                    with open("/proc/%d/comm" % pid) as f:
+                        self.comm_pid = pid
+                        self.comm_text = f.read().strip() in TEXT_APPS
+                        return self.comm_text
+        except (OSError, TypeError, IndexError):
             pass
         return False
+
+    def _root_prop(self, name):
+        """A gamescope property of the root window as a list of ints, or None."""
+        if self.root_props:
+            return self.root_props.get(name)
+        try:          # no libX11 through ctypes: ask xprop (slow, a new process)
+            out = subprocess.run(
+                ["xprop", "-display", os.environ.get("DISPLAY", ":0"), "-root",
+                 name], capture_output=True, text=True, timeout=1).stdout
+            return [int(x) for x in out.split("=", 1)[1].split(",")]
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            return None
 
     def _ui_idle(self):
         """No Steam menu over the app; remembers when one last was."""
@@ -1422,6 +1448,7 @@ class Keyboard:
             self.a_pressed_at = time.monotonic()   # maybe opening a text box
             # was a Steam menu open just now? (it closes as A goes down)
             self.a_pressed_at_busy = self.a_pressed_at - self.ui_busy_at < 0.6
+            self._wake_tick()
         if not (self.visible and down):
             return
         if name == "A":
@@ -1471,7 +1498,23 @@ class Keyboard:
         elif name == "LB":
             self._special_key("LEFT")       # cursor left, like a console's L1
 
+    def _wake_tick(self):
+        if self.tick_id is None:
+            self.last_tick = time.monotonic()
+            self.tick_id = GLib.timeout_add(16, self._tick)
+
     def _tick(self):
+        try:
+            keep = self._tick_body()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            keep = True       # one bad frame must not stop input handling
+        if not keep:
+            self.tick_id = None
+        return bool(keep)
+
+    def _tick_body(self):
         now = time.monotonic()
         dt = min(0.05, now - self.last_tick)
         self.last_tick = now
@@ -1494,7 +1537,8 @@ class Keyboard:
                 elif age > 0.12 and self._text_box_active():
                     self.a_pressed_at = None
                     self.show()
-            return True
+            # nothing left to wait for: sleep until show() or an A press
+            return self.visible or self.a_pressed_at is not None
 
         # holding LB: the special keys (Esc, Ctrl, F1...)
         if self.lb_down is not None and now - self.lb_down >= LB_HOLD:
