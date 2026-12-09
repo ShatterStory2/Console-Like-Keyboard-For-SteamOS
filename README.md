@@ -116,8 +116,10 @@ WORD SUGGESTIONS
   shows, but after your other words.
 - Your learned words stay on your device, in ~/.local/share/padkeys. Every
   new install starts with an empty list.
-- It remembers the messages you send (with RT/Enter), like a console. Start
-  typing one again and its next word shows in green on the left: RB, then A,
+- It remembers the messages you send (with RT/Enter), like a console. When
+  the last few words you type match something you sent before (even in the
+  middle of a different sentence), the word that came next shows in green on
+  the left (up to 3 of them; the longest, newest match first): RB, then A,
   word after word.
 - Apostrophes come for free: type "youll" or "dont" and you'll / don't are
   suggested.

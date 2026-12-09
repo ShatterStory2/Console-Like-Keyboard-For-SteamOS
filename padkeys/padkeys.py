@@ -192,30 +192,38 @@ class Predictor:
         del self.history[HISTORY_MAX:]
         self.dirty = True
 
-    def recall(self, msg, prefix, prev):
-        """The next word of your last message, or None.
+    def recall(self, msg, prefix, prev, n=3):
+        """Words you typed before, in the same place, like a console's
+        learning dictionary: if the last few words you typed also came
+        before some word in a message you sent (or earlier in this one),
+        that word is offered. The more words that line up, the higher it
+        ranks; ties go to the newest message. Returns up to n words.
         msg = words typed so far in this message, prefix = word being typed."""
-        # empty: the first word of the last message sent. Then the next word
-        # of the newest sent message that starts the way this one does.
-        typed = [bare(w.lower()) for w in msg]
-        i = len(msg)
-        cand = None
-        for old in self.history:
-            if i < len(old) and [bare(w.lower()) for w in old[:i]] == typed:
-                cand = old[i]
-                p = prefix.lower()
-                if not p or bare(cand.lower()).startswith(bare(p)):
-                    break
-                cand = None
-        if cand is None:
-            return None
-        fixed = self.fix.get(cand.lower())
-        if fixed:                          # "youll" -> "you'll"
-            cand = match_case(fixed, cand)
-        p = prefix.lower()
-        if p and (not bare(cand.lower()).startswith(bare(p)) or cand.lower() == p):
-            return None
-        return cand
+        ctx = [bare(w.lower()) for w in msg]
+        p = bare(prefix.lower())
+        if not ctx and not p:
+            return []
+        best = {}                      # bare word -> (score, word as typed)
+        for age, old in enumerate([msg] + self.history):
+            ob = [bare(w.lower()) for w in old]
+            for j, w in enumerate(ob):
+                if p and (w == p or not w.startswith(p)):
+                    continue
+                k = 0                  # how many words before it line up
+                while k < 4 and k < j and k < len(ctx) and ob[j - 1 - k] == ctx[-1 - k]:
+                    k += 1
+                if k == 0 and not (j == 0 and not ctx):
+                    continue           # (or: the first word of a message)
+                score = 100 * (k or 1) - age
+                if j == len(ctx) and k == len(ctx):
+                    score += 50        # the same message from the start
+                if w not in best or score > best[w][0]:
+                    best[w] = (score, old[j])
+        out = []
+        for _, cand in sorted(best.values(), key=lambda t: -t[0])[:n]:
+            fixed = self.fix.get(cand.lower())
+            out.append(match_case(fixed, cand) if fixed else cand)   # youll -> you'll
+        return out
 
     def _learned_score(self, w):
         """Words you have used rank above every dictionary word you haven't,
@@ -677,14 +685,16 @@ class Keyboard:
         if not self.line.strip():
             # nothing typed yet: no suggestions until you start a word
             self.suggestions = []
-        elif self.pred.recall(WORD_RE.findall(done), self.word, self.prev_word):
-            self.recall = self.pred.recall(WORD_RE.findall(done), self.word,
-                                           self.prev_word)
-            rest = [w for w in self.pred.suggest(self.word, self.prev_word, 4)
-                    if w.lower() != self.recall.lower()][:3]
-            self.suggestions = [self.recall] + rest
         else:
-            self.suggestions = self.pred.suggest(self.word, self.prev_word)
+            self.recall = self.pred.recall(WORD_RE.findall(done), self.word,
+                                           self.prev_word) or None
+            got = list(self.recall or [])
+            for w in self.pred.suggest(self.word, self.prev_word, 4):
+                if len(got) >= 4:
+                    break
+                if bare(w.lower()) not in (bare(g.lower()) for g in got):
+                    got.append(w)
+            self.suggestions = got
         if self.dialog_hidden:
             # what you've typed so far (Steam's own box is hidden)
             t = self.steam.dialog_text() if self.steam else None
@@ -713,7 +723,8 @@ class Keyboard:
         sw = (row_units * self.unit - self.unit * 3.6 - 6 * n) / n
         if self.suggestions:
             for k, s in enumerate(self.suggestions):
-                if k == 0 and self.recall:
+                green = self.recall and k < len(self.recall)
+                if green:
                     shown = s          # as you typed it last time
                     if self.word[:1].isupper() or self.caps:
                         shown = match_case(s, self.word if self.word else "A")
@@ -721,7 +732,7 @@ class Keyboard:
                     shown = match_case(s, self.word if self.word else
                                        ("A" if self.sentence_start else ""))
                 wdg = self._key_widget(shown, sw / self.unit, "pk-sug", "sug:" + shown)
-                if k == 0 and self.recall:
+                if green:
                     wdg.get_style_context().add_class("pk-recall")
                 sbox.pack_start(wdg, True, True, 0)
                 sug_row.append((wdg, "sug:" + shown))
