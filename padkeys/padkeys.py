@@ -498,6 +498,7 @@ class Keyboard:
         self.a_pressed_at = None
         self.steam_info = {}
         self.dialog_hidden = False  # Steam's "Please enter text" box is hidden
+        self.perf_saved = 0         # Performance Overlay level to put back on close
         self.preview = None         # its text, shown at the top of the keyboard
         self.saved_pos = None     # your spot, while a Steam text box moved it
         self.submitted = False    # Enter was pressed in a Steam text box
@@ -1117,6 +1118,7 @@ class Keyboard:
         if self.kb_guard and time.monotonic() - self.last_hold > 1.5:
             self.kb_guard.arm(2.5)
         self._close_steam_keyboard()
+        self._perf_overlay_off()
         if not GAMESCOPE:
             self.typer.park_pointer()   # Game Mode hides the pointer by itself
 
@@ -1129,6 +1131,7 @@ class Keyboard:
             self.win.queue_draw()
         else:
             self.win.hide()
+        self._perf_overlay_restore()
         self._finish_word()
         self.line = ""          # closed without sending: not remembered
         self._helper_cmd("intercept 0")
@@ -1644,7 +1647,30 @@ class Keyboard:
         self.pos[0] = max(g.x, min(self.pos[0], g.x + g.width - w))
         self.pos[1] = max(g.y, min(self.pos[1], g.y + g.height - h))
 
+    def _perf_overlay_off(self):
+        """Steam's Performance Overlay hides this keyboard in Game Mode (both
+        use gamescope's one external-overlay slot), so switch it off while
+        the keyboard is open."""
+        try:
+            if GAMESCOPE and self.steam and self.steam.connected:
+                prev = self.steam.perf_overlay_level(0)
+                if prev > 0:
+                    self.perf_saved = prev
+                    print("padkeys: performance overlay off while open (was level %d)" % prev, flush=True)
+        except Exception as e:
+            print("padkeys: perf overlay off failed:", e, flush=True)
+
+    def _perf_overlay_restore(self):
+        try:
+            if self.perf_saved and self.steam:
+                lvl, self.perf_saved = self.perf_saved, 0
+                self.steam.perf_overlay_level(lvl)
+                print("padkeys: performance overlay back to level %d" % lvl, flush=True)
+        except Exception as e:
+            print("padkeys: perf overlay restore failed:", e, flush=True)
+
     def _quit(self, *_):
+        self._perf_overlay_restore()
         try:
             if self.steam:
                 self.steam.close()    # give Steam its own keyboard back

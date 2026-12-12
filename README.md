@@ -43,7 +43,7 @@ Then restart. Your learned words stay in `~/.local/share/padkeys`. Delete that f
 - **It warns that this is not an Ally X:** the controller buttons will most likely not work on other handhelds.
 - **Nothing happens when you tap Armoury Crate:** restart the Ally once more. In Desktop Mode, the log is at `~/.local/share/padkeys/desktop.log`.
 - **Moving the keyboard is choppy in a game:** give the game a frame limit (Quick Access > Performance, Framerate Limit 80 or lower, "Disable Frame Limit" off). See Known issues below.
-- **The keyboard doesn't show up in a game:** turn Steam's Performance Overlay off; it takes the keyboard's place on screen.
+- **Your Performance Overlay stats vanish while you type:** that's on purpose. Game Mode can show only one of them at a time, so the keyboard turns the overlay off while it's open and puts it back when it closes.
 - **SteamOS updates:** they leave your home folder alone, but if the keyboard stops opening after an update, run `bash install.sh` again.
 
 ## Full guide
@@ -136,9 +136,9 @@ KNOWN ISSUES
   a few frames a second. Fix: in Quick Access > Performance, turn off
   "Disable Frame Limit" and set a Framerate Limit. On the Ally X, 80 or lower
   kept it smooth in Elder Scrolls Online; 85 and up was choppy again.
-- Steam's Performance Overlay (the FPS counter) hides the keyboard: Game Mode
-  shows only one overlay of this kind at a time. Set Performance Overlay
-  Level to Off (0) to see the keyboard again.
+- Steam's Performance Overlay (the FPS counter) and the keyboard can't share
+  the screen in Game Mode, so the keyboard turns the overlay off while it's
+  open and restores your level when it closes.
 - If a Steam update stops the "Please enter text" box from being hidden,
   hold Armoury Crate to use Steam's keyboard instead.
 

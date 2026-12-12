@@ -296,6 +296,42 @@ UI_IDLE_JS = """(() => {
 # Steam's own UI sound player (the one its keyboard uses), found once in its
 # webpack modules and kept on window. Steam only makes these sounds in Game
 # Mode's interface and follows its own sound settings.
+# Steam's Performance Overlay (MangoHud) and Awesome Keyboard share gamescope's
+# single external-overlay slot, and MangoHud wins. While the keyboard is open
+# the overlay level is set to 0, and the user's level is put back on close.
+# The store (SetPerfOverlayLevel / msgSettingsGlobal) is found once in
+# Steam's webpack modules and kept on window.
+PERF_JS = """(() => {
+  let s = window.__pkPerf;
+  if (s === undefined) {
+    s = null;
+    try {
+      let req;
+      window.webpackChunksteamui.push([[Symbol()], {}, r => { req = r; }]);
+      for (const id in req.m) {
+        let m; try { m = req(id); } catch (e) { continue; }
+        if (!m || typeof m !== "object") continue;
+        for (const k in m) {
+          try {
+            const v = m[k];
+            if (v && typeof v.Get === "function" &&
+                typeof v.prototype?.SetPerfOverlayLevel === "function") {
+              s = v.Get(); break;
+            }
+          } catch (e) {}
+        }
+        if (s) break;
+      }
+    } catch (e) {}
+    window.__pkPerf = s;
+  }
+  if (!s) return -1;
+  const want = %d;
+  const cur = s.msgSettingsGlobal?.perf_overlay_level ?? 0;
+  if (want >= 0 && want !== cur) s.SetPerfOverlayLevel(want);
+  return cur;
+})()"""
+
 SOUND_JS = """(() => {
   let s = window.__pkSound;
   if (s === undefined) {
@@ -502,6 +538,12 @@ class SteamHook:
         """True when no Steam menu is in front of the running app."""
         r = self._eval(UI_IDLE_JS)
         return True if r is None else bool(r)
+
+    def perf_overlay_level(self, level=-1):
+        """Read Steam's Performance Overlay level; with level >= 0 also set it.
+        Returns the level it had before (or -1 if it can't be found)."""
+        r = self._eval(PERF_JS % int(level))
+        return -1 if r is None else int(r)
 
     def sound(self, name):
         """Play one of Steam's UI sounds ("Typing", "BasicNav", ...)."""
