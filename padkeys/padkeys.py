@@ -388,7 +388,8 @@ BOTTOM = [
     [("Ctrl…\tL3", "page:extra", 3), ("⇧\tLT", "shift", 3)] + TABS +
     [("↵", "newline", 2), ("␣\tY", "space", 4), ("⌫\tX", "bksp", 3)],
     [("◀\tLB", "k:LEFT", 2), ("▶\tRB", "k:RIGHT", 2), K("▲", "UP"), K("▼", "DOWN"),
-     ("•••\t≡", "page:opts", 3), ("✕\tB", "hide", 3), ("Send\tRT", "enter", 8)],
+     ("•••\t≡", "page:opts", 3), ("✕\tB", "hide", 3), ("Paste", "paste", 3),
+     ("Send\tRT", "enter", 5)],
 ]
 LETTERS = [
     W("1234567890@"),
@@ -496,6 +497,7 @@ class Keyboard:
         self.lb_extra = False
         self.a_repeat = False     # only an A press made on the keyboard repeats
         self.a_pressed_at = None
+        self.a_down_at = 0.0      # last A press while closed (Steam boxes need one)
         self.steam_info = {}
         self.dialog_hidden = False  # Steam's "Please enter text" box is hidden
         self.perf_saved = 0         # Performance Overlay level to put back on close
@@ -533,6 +535,26 @@ class Keyboard:
                 self.kb_guard = DesktopKeyboardGuard()
             except Exception as e:
                 print("padkeys: keyboard guard unavailable:", e, file=sys.stderr)
+        self.a11y = None
+        self.front = None          # KWin: which window is in front
+        self.steam_text = None     # Steam's windows: is a text box selected
+        if not GAMESCOPE:
+            try:
+                from kwinfocus import KWinFocus
+                self.front = KWinFocus()
+            except Exception as e:
+                print("padkeys: KWin focus unavailable:", e, file=sys.stderr)
+            try:
+                from steamhook import DesktopSteamText
+                self.steam_text = DesktopSteamText()
+            except Exception as e:
+                print("padkeys: Steam text check unavailable:", e, file=sys.stderr)
+            try:
+                import a11yfocus
+                if a11yfocus.enable():
+                    self.a11y = a11yfocus
+            except Exception as e:
+                print("padkeys: accessibility focus unavailable:", e, file=sys.stderr)
         self.noa = False          # Steam is not getting A (text app in front)
         self.noa_paused = False   # Steam's keyboard was asked for over a text app
         self.root_props = None
@@ -595,6 +617,11 @@ class Keyboard:
         self._render()
 
         st = self._load_state()
+        if GAMESCOPE:
+            # newer gamescope may only notice the overlay flag if it is set
+            # before the window is first mapped
+            self.win.realize()
+            self._mark_gamescope_overlay()
         self.win.show_all()
         if GAMESCOPE:
             # gamescope keeps drawing an overlay's last frame after it is
@@ -936,6 +963,8 @@ class Keyboard:
             else:
                 self.typer.enter()
             self.line += "\n"
+        elif action == "paste":
+            self._paste()
         elif action.startswith("combo:"):
             self.mods = {ec.KEY_LEFTCTRL}       # Select all / Copy / Cut / Paste
             self._special_key(action[6:])
@@ -990,6 +1019,27 @@ class Keyboard:
         self.pred.remember(WORD_RE.findall(self.line))
         self.line = ""
         self.pred.save()
+
+    def _paste(self):
+        """Paste key: Ctrl+V into apps; Steam's text boxes take no shortcuts,
+        so there the clipboard's text is typed in instead."""
+        if self.typer is self.uinput_typer:
+            self.mods = {ec.KEY_LEFTCTRL}
+            self._special_key("V")
+            return
+        text = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()
+        if not text:
+            try:
+                text = subprocess.run(["wl-paste", "--no-newline"], capture_output=True,
+                                      text=True, timeout=1).stdout
+            except (OSError, subprocess.SubprocessError):
+                text = ""
+        if text:
+            self._finish_word()
+            self.prev_word = None
+            self.typer.text(text)
+            self.line += text
+            self._render()
 
     def _special_key(self, name):
         self._finish_word()
@@ -1075,7 +1125,16 @@ class Keyboard:
         self._render()
 
     def _text_box_active(self):
-        """True when the focused app has a text field selected (KDE desktop)."""
+        """True when the thing A was pressed on takes text (KDE desktop)."""
+        if self.front and self.front.cls == "steam":
+            # Steam's windows don't report their focus: ask Steam itself
+            r = self.steam_text.focused() if self.steam_text else None
+            return bool(r)
+        if self.a11y:
+            r = self.a11y.text_box_focused(TEXT_APPS, self.front and self.front.pid)
+            if r is not None:
+                return r     # the focused widget itself: a text box or not
+        # the app doesn't say what has its focus: ask KWin (whole-app answer)
         if not self.kwin_vk:
             return False
         v = self.kwin_vk.get_cached_property("activeClientSupportsTextInput")
@@ -1153,6 +1212,13 @@ class Keyboard:
         self.steam_info = info or {}
         if time.monotonic() - self.guide_x_at < 1.5:
             return        # Steam saw Xbox + X too; this keyboard handles it
+        if not self.visible and time.monotonic() - self.a_down_at > 1.5 \
+                and time.monotonic() - self.last_hold > 1.5:
+            # nobody pressed A on a text box: Steam (or a game) focused one
+            # by itself. Stay closed; pressing A on the box opens it
+            print("padkeys: keyboard request without A, ignored",
+                  file=sys.stderr, flush=True)
+            return
         if time.monotonic() - self.last_hold < 1.5:
             self.steam.show_steam_keyboard()     # Armoury Crate hold wants Steam's
             return
@@ -1460,6 +1526,7 @@ class Keyboard:
             self.a_repeat = False
         if name == "A" and down and not self.visible:
             self.a_pressed_at = time.monotonic()   # maybe opening a text box
+            self.a_down_at = self.a_pressed_at
             # was a Steam menu open just now? (it closes as A goes down)
             self.a_pressed_at_busy = self.a_pressed_at - self.ui_busy_at < 0.6
             self._wake_tick()
@@ -1548,7 +1615,7 @@ class Keyboard:
                 age = now - self.a_pressed_at
                 if age > 0.8:
                     self.a_pressed_at = None
-                elif age > 0.12 and self._text_box_active():
+                elif age > 0.2 and self._text_box_active():
                     self.a_pressed_at = None
                     self.show()
             # nothing left to wait for: sleep until show() or an A press
@@ -1647,6 +1714,7 @@ class Keyboard:
         self.pos[0] = max(g.x, min(self.pos[0], g.x + g.width - w))
         self.pos[1] = max(g.y, min(self.pos[1], g.y + g.height - h))
 
+
     def _perf_overlay_off(self):
         """Steam's Performance Overlay hides this keyboard in Game Mode (both
         use gamescope's one external-overlay slot), so switch it off while
@@ -1676,6 +1744,8 @@ class Keyboard:
                 self.steam.close()    # give Steam its own keyboard back
             if self.kb_guard:
                 self.kb_guard.stop()  # never leave Steam's keyboard invisible
+            if self.front:
+                self.front.stop()     # unload the KWin script
         except Exception:
             pass
         try:
@@ -1698,6 +1768,8 @@ class Keyboard:
 def already_running():
     try:
         pid = int(open(PID_FILE).read())
+        if pid == os.getpid():
+            return None   # stale file from last boot that reused our PID
         os.kill(pid, 0)
         with open("/proc/%d/cmdline" % pid, "rb") as f:
             if b"padkeys.py" in f.read():

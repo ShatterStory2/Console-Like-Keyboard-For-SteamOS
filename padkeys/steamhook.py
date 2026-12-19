@@ -119,6 +119,50 @@ CLOSE_STEAM_KB_JS = """(() => {
 
 DESKTOP_KB_TITLE = "Steam Input On-screen Keyboard"
 
+# Desktop Mode: does the Steam window you're in have a text box selected?
+# true / false, or null when no Steam window has the focus.
+DESKTOP_TEXT_JS = """(() => {
+  let ws = [window];
+  try { ws = ws.concat(Array.from(g_PopupManager.GetPopups() || [], p => p.m_popup || p.window)); }
+  catch (e) {}
+  for (const w of ws) {
+    try {
+      const d = w && w.document;
+      if (!d || !d.hasFocus()) continue;
+      const a = d.activeElement;
+      if (!a) return false;
+      if (a.isContentEditable || a.tagName === "TEXTAREA") return true;
+      return a.tagName === "INPUT" && /^(text|search|email|password|url|tel|number|)$/.test(a.type || "");
+    } catch (e) {}
+  }
+  return null;
+})()"""
+
+
+class DesktopSteamText:
+    """Desktop Mode: asks Steam's UI whether a Steam text box is selected."""
+
+    def __init__(self):
+        self.cdp = None
+
+    def focused(self):
+        for _ in range(2):
+            try:
+                if self.cdp is None:
+                    url = find_page()
+                    if not url:
+                        return None
+                    self.cdp = CDP(url, timeout=1)
+                return self.cdp.eval(DESKTOP_TEXT_JS)
+            except Exception:
+                if self.cdp:
+                    try:
+                        self.cdp.close()
+                    except Exception:
+                        pass
+                self.cdp = None
+        return None
+
 
 def close_desktop_steam_keyboard(keep_going=None, watch=2.5):
     """Desktop Mode: close Steam's on-screen keyboard window if it is open.
@@ -186,6 +230,11 @@ class DesktopKeyboardGuard:
     def _qdbus(self, *args):
         import shutil, subprocess
         q = shutil.which("qdbus6") or shutil.which("qdbus")
+        if not q:  # Bazzite / Fedora keep it outside PATH
+            import os
+            q = next((p for p in ("/usr/lib64/qt6/bin/qdbus",
+                                  "/usr/lib/qt6/bin/qdbus")
+                      if os.access(p, os.X_OK)), None)
         if not q:
             return None
         r = subprocess.run([q, "org.kde.KWin", "/Scripting"] + list(args),
