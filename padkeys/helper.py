@@ -18,6 +18,7 @@ import select
 import signal
 import subprocess
 import sys
+import time
 
 IP_BUS = "org.shadowblip.InputPlumber"
 IP_MGR = "/org/shadowblip/InputPlumber"
@@ -93,7 +94,14 @@ def ip_prop(dev, name):
     return r.stdout.strip().partition(" ")[2].strip('"')
 
 
+OUR_PROFILE_NAMES = ("Awesome Keyboard", "Awesome Keyboard (A held back)")
+wanted_profile = PADKEYS_PROFILE
+
+
 def load_profile(path):
+    global wanted_profile
+    if path in (PADKEYS_PROFILE, NOA_PROFILE):
+        wanted_profile = path
     for dev in composite_devices():
         subprocess.run(["busctl", "--system", "call", IP_BUS, dev, IP_IFACE,
                         "LoadProfilePath", "s", path], capture_output=True, timeout=5)
@@ -108,6 +116,22 @@ def use_padkeys_profile():
         if cur and cur not in (PADKEYS_PROFILE, NOA_PROFILE):
             original_profile = cur
     load_profile(PADKEYS_PROFILE)
+
+
+def reassert_profile():
+    """OpenGamepadUI loads its own profile whenever the focused window changes,
+    which silently drops ours (Xbox + X etc. stop working until a restart).
+    Put ours back, remembering theirs to restore on exit."""
+    global original_profile
+    devs = composite_devices()
+    if not devs:
+        return
+    name = ip_prop(devs[0], "ProfileName")
+    if name and name not in OUR_PROFILE_NAMES:
+        cur = ip_prop(devs[0], "ProfilePath")
+        if cur and cur not in (PADKEYS_PROFILE, NOA_PROFILE):
+            original_profile = cur
+        load_profile(wanted_profile)
 
 
 def restore_and_exit(*_):
@@ -139,25 +163,42 @@ def main():
 
     stdin = sys.stdin.fileno()
     held = set()
+    # Lock the controller only once no buttons are held: a button still down
+    # at that moment (e.g. the Xbox button from Xbox + X) never shows its
+    # release to Steam, which then thinks it is stuck down (in Desktop Mode
+    # that turns off the stick/trackpad mouse until it is pressed again).
+    intercept_pending = False
     last_axes = {}
     hat = (0, 0)
+    last_check = time.monotonic()
     try:
         while True:
-            r, _, _ = select.select(fds + [stdin], [], [])
+            r, _, _ = select.select(fds + [stdin], [], [], 1.0)
+            if time.monotonic() - last_check >= 1.0:
+                last_check = time.monotonic()
+                try:
+                    reassert_profile()
+                except Exception:
+                    pass
             if stdin in r:
                 data = os.read(stdin, 4096)
                 if not data:
                     break  # the keyboard app went away
                 for cmd in data.decode(errors="ignore").splitlines():
                     if cmd.strip() == "intercept 1":
-                        set_intercept(True)
+                        if held:
+                            intercept_pending = True
+                        else:
+                            set_intercept(True)
                     elif cmd.strip() == "intercept 0":
+                        intercept_pending = False
                         set_intercept(False)
                     elif cmd.strip() == "noa 1":
                         load_profile(NOA_PROFILE)
                     elif cmd.strip() == "noa 0":
                         load_profile(PADKEYS_PROFILE)
                     elif cmd.strip() == "steamkb":
+                        intercept_pending = False
                         set_intercept(False)
                         steam_keyboard_chord()
             for fd in r:
@@ -180,6 +221,9 @@ def main():
                     for n in held - now:
                         out({"t": "b", "n": n, "v": 0})
                     held = now
+                    if intercept_pending and not held:
+                        intercept_pending = False
+                        set_intercept(True)
                     axes = {
                         "LX": u16(d, 1) / 32767.5 - 1, "LY": u16(d, 3) / 32767.5 - 1,
                         "RX": u16(d, 5) / 32767.5 - 1, "RY": u16(d, 7) / 32767.5 - 1,
