@@ -70,6 +70,19 @@ def set_intercept(on):
                        capture_output=True, timeout=5)
 
 
+def release_guide_to_steam():
+    """OpenGamepadUI (Bazzite's ogui-steam session) puts the controller in
+    "pass" intercept mode: holding the Xbox button then sends everything to
+    OpenGamepadUI and Steam only gets a quick tap afterwards, so Steam's
+    Xbox-button chords (right stick = mouse...) never work. While this
+    keyboard is closed, switch that back off, like SteamOS."""
+    for dev in composite_devices():
+        if ip_prop(dev, "InterceptMode") == "1":
+            subprocess.run(["busctl", "--system", "set-property", IP_BUS, dev,
+                            IP_IFACE, "InterceptMode", "u", "0"],
+                           capture_output=True, timeout=5)
+
+
 def steam_keyboard_chord():
     """Press Steam + X on the virtual controller Steam reads."""
     for dev in composite_devices():
@@ -90,7 +103,7 @@ original_profile = DEFAULT_PROFILE
 def ip_prop(dev, name):
     r = subprocess.run(["busctl", "--system", "get-property", IP_BUS, dev, IP_IFACE, name],
                        capture_output=True, text=True, timeout=5)
-    # output looks like: s "/path/to/profile.yaml"
+    # output looks like: s "/path/to/profile.yaml" (or: u 1)
     return r.stdout.strip().partition(" ")[2].strip('"')
 
 
@@ -168,6 +181,7 @@ def main():
     # release to Steam, which then thinks it is stuck down (in Desktop Mode
     # that turns off the stick/trackpad mouse until it is pressed again).
     intercept_pending = False
+    intercepting = False
     last_axes = {}
     hat = (0, 0)
     last_check = time.monotonic()
@@ -178,6 +192,8 @@ def main():
                 last_check = time.monotonic()
                 try:
                     reassert_profile()
+                    if not intercepting and not intercept_pending:
+                        release_guide_to_steam()
                 except Exception:
                     pass
             if stdin in r:
@@ -186,11 +202,13 @@ def main():
                     break  # the keyboard app went away
                 for cmd in data.decode(errors="ignore").splitlines():
                     if cmd.strip() == "intercept 1":
+                        intercepting = True
                         if held:
                             intercept_pending = True
                         else:
                             set_intercept(True)
                     elif cmd.strip() == "intercept 0":
+                        intercepting = False
                         intercept_pending = False
                         set_intercept(False)
                     elif cmd.strip() == "noa 1":
@@ -198,6 +216,7 @@ def main():
                     elif cmd.strip() == "noa 0":
                         load_profile(PADKEYS_PROFILE)
                     elif cmd.strip() == "steamkb":
+                        intercepting = False
                         intercept_pending = False
                         set_intercept(False)
                         steam_keyboard_chord()
